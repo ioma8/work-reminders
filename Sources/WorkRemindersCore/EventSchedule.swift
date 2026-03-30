@@ -3,8 +3,13 @@ import Foundation
 public enum EventSchedule {
     public static func upcomingEventsThisWeek(from events: [Event], now: Date, calendar: Calendar) -> [Event] {
         events
-            .filter { $0.startDate > now && calendar.isDate($0.startDate, equalTo: now, toGranularity: .weekOfYear) }
-            .sorted { $0.startDate < $1.startDate }
+            .filter { $0.endDate > now && calendar.isDate($0.startDate, equalTo: now, toGranularity: .weekOfYear) }
+            .sorted {
+                if $0.startDate == $1.startDate {
+                    return $0.endDate < $1.endDate
+                }
+                return $0.startDate < $1.startDate
+            }
     }
 
     public static func reminderDates(for event: Event, now: Date) -> [Date] {
@@ -12,11 +17,28 @@ public enum EventSchedule {
     }
 
     public static func reminderDates(for event: Event, now: Date, minutesBefore: [Int]) -> [Date] {
+        reminderEntries(for: event, now: now, minutesBefore: minutesBefore).map(\.fireDate)
+    }
+
+    public static func reminderEntries(for event: Event, now: Date, minutesBefore: [Int]) -> [ReminderEntry] {
         minutesBefore
-            .map { $0 * -1 }
-            .compactMap { Calendar(identifier: .gregorian).date(byAdding: .minute, value: $0, to: event.startDate) }
-            .filter { $0 > now }
-            .sorted()
+            .compactMap { minutes -> ReminderEntry? in
+                guard let fireDate = Calendar(identifier: .gregorian).date(byAdding: .minute, value: minutes * -1, to: event.startDate) else {
+                    return nil
+                }
+
+                let timeInterval = fireDate.timeIntervalSince(now)
+                guard timeInterval >= 1 else {
+                    return nil
+                }
+
+                return ReminderEntry(
+                    fireDate: fireDate,
+                    minutesBefore: minutes,
+                    timeIntervalSinceNow: timeInterval
+                )
+            }
+            .sorted { $0.fireDate < $1.fireDate }
     }
 
     public static func hourlySummaries(from events: [Event], now: Date, calendar: Calendar) -> [HourlySummary] {
@@ -49,6 +71,18 @@ public enum EventSchedule {
     private static func nextTopOfHour(after date: Date, calendar: Calendar) -> Date? {
         let currentHour = calendar.dateInterval(of: .hour, for: date)?.start
         return currentHour.flatMap { calendar.date(byAdding: .hour, value: 1, to: $0) }
+    }
+}
+
+public struct ReminderEntry: Equatable, Sendable {
+    public let fireDate: Date
+    public let minutesBefore: Int
+    public let timeIntervalSinceNow: TimeInterval
+
+    public init(fireDate: Date, minutesBefore: Int, timeIntervalSinceNow: TimeInterval) {
+        self.fireDate = fireDate
+        self.minutesBefore = minutesBefore
+        self.timeIntervalSinceNow = timeIntervalSinceNow
     }
 }
 

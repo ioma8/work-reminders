@@ -45,8 +45,8 @@ struct NotificationScheduler {
 
         if settings.eventRemindersEnabled {
             for event in events {
-                for reminderDate in EventSchedule.reminderDates(for: event, now: now, minutesBefore: settings.reminderMinutesBefore) {
-                    await addReminder(for: event, fireDate: reminderDate)
+                for reminder in EventSchedule.reminderEntries(for: event, now: now, minutesBefore: settings.reminderMinutesBefore) {
+                    await addReminder(for: event, reminder: reminder)
                 }
             }
         }
@@ -67,17 +67,16 @@ struct NotificationScheduler {
         try? await center.add(request)
     }
 
-    private func addReminder(for event: Event, fireDate: Date) async {
-        let minutesBefore = max(1, Int(event.startDate.timeIntervalSince(fireDate) / 60))
+    private func addReminder(for event: Event, reminder: ReminderEntry) async {
         let content = UNMutableNotificationContent()
         content.title = event.title
-        content.body = "Starts in \(minutesBefore) minute" + (minutesBefore == 1 ? "" : "s")
+        content.body = "Starts in \(reminder.minutesBefore) minute" + (reminder.minutesBefore == 1 ? "" : "s")
         content.sound = .default
 
         let request = UNNotificationRequest(
-            identifier: identifierPrefix + "reminder." + event.id + "." + String(Int(fireDate.timeIntervalSince1970)),
+            identifier: identifierPrefix + "reminder." + event.id + "." + String(Int(reminder.fireDate.timeIntervalSince1970)),
             content: content,
-            trigger: trigger(for: fireDate)
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: reminder.timeIntervalSinceNow, repeats: false)
         )
 
         try? await center.add(request)

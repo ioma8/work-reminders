@@ -103,13 +103,8 @@ private struct EventRowView: View {
     @State private var isHovering = false
 
     var body: some View {
-        let isToday = EventPresentation.isToday(event, now: Date(), calendar: .current)
-        let panelFill = isToday ? Color.blue.opacity(0.12) : Color.black.opacity(0.055)
-        let cardFill = isToday ? Color.blue.opacity(0.08) : Color.black.opacity(0.035)
-        let cardStroke = isToday ? Color.blue.opacity(0.1) : Color.black.opacity(0.05)
-        let timeColor = isToday ? Color.blue.opacity(0.9) : Color.primary.opacity(0.82)
-
         content(
+            isCurrent: isCurrent,
             isToday: isToday,
             panelFill: panelFill,
             cardFill: cardFill,
@@ -127,8 +122,33 @@ private struct EventRowView: View {
         }
     }
 
+    private var now: Date { Date() }
+    private var isToday: Bool { EventPresentation.isToday(event, now: now, calendar: .current) }
+    private var isCurrent: Bool { EventPresentation.isCurrent(event, now: now) }
+    private var panelFill: Color {
+        if isCurrent { return Color.red.opacity(0.14) }
+        if isToday { return Color.blue.opacity(0.12) }
+        return Color.black.opacity(0.055)
+    }
+    private var cardFill: Color {
+        if isCurrent { return Color.red.opacity(0.08) }
+        if isToday { return Color.blue.opacity(0.08) }
+        return Color.black.opacity(0.035)
+    }
+    private var cardStroke: Color {
+        if isCurrent { return Color.red.opacity(0.14) }
+        if isToday { return Color.blue.opacity(0.1) }
+        return Color.black.opacity(0.05)
+    }
+    private var timeColor: Color {
+        if isCurrent { return Color.red.opacity(0.9) }
+        if isToday { return Color.blue.opacity(0.9) }
+        return Color.primary.opacity(0.82)
+    }
+
     @ViewBuilder
     private func content(
+        isCurrent: Bool,
         isToday: Bool,
         panelFill: Color,
         cardFill: Color,
@@ -139,7 +159,7 @@ private struct EventRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(EventPresentation.compactDateLabel(for: event))
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(isToday ? Color.blue : Color.primary)
+                    .foregroundStyle(isCurrent ? Color.red : (isToday ? Color.blue : Color.primary))
                 Text(EventPresentation.timeRangeLabel(for: event))
                     .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
                     .foregroundStyle(timeColor)
@@ -158,11 +178,19 @@ private struct EventRowView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
                     Text(event.title)
-                        .font(.system(size: 15, weight: isToday ? .semibold : .medium))
+                        .font(.system(size: 15, weight: (isToday || isCurrent) ? .semibold : .medium))
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    if isToday {
+                    if isCurrent {
+                        Text("Now")
+                            .font(.caption2)
+                            .fontWeight(.semibold)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.red.opacity(0.16), in: Capsule())
+                            .foregroundStyle(.red)
+                    } else if isToday {
                         Text("Today")
                             .font(.caption2)
                             .fontWeight(.semibold)

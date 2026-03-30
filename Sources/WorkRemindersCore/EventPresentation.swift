@@ -1,6 +1,10 @@
 import Foundation
 
 public enum EventPresentation {
+    public static func isCurrent(_ event: Event, now: Date) -> Bool {
+        event.startDate <= now && event.endDate > now
+    }
+
     public static func isToday(_ event: Event, now: Date, calendar: Calendar) -> Bool {
         calendar.isDate(event.startDate, inSameDayAs: now)
     }

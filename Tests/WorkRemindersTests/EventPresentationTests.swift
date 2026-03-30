@@ -14,6 +14,16 @@ func marksTodayEventsUsingCalendarDay() {
 }
 
 @Test
+func marksCurrentEventsUsingDateInterval() {
+    let now = date(year: 2026, month: 3, day: 30, hour: 10, minute: 0)
+    let currentEvent = Event(id: "current", title: "Current", startDate: date(year: 2026, month: 3, day: 30, hour: 9, minute: 45), endDate: date(year: 2026, month: 3, day: 30, hour: 10, minute: 15))
+    let futureEvent = Event(id: "future", title: "Future", startDate: date(year: 2026, month: 3, day: 30, hour: 10, minute: 16), endDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 0))
+
+    #expect(EventPresentation.isCurrent(currentEvent, now: now))
+    #expect(!EventPresentation.isCurrent(futureEvent, now: now))
+}
+
+@Test
 func listHeightGrowsWithItemCountButCapsAtHalfScreen() {
     #expect(EventPresentation.listHeight(for: 2, rowHeight: 72, maxScreenHeight: 1000) == 144)
     #expect(EventPresentation.listHeight(for: 20, rowHeight: 72, maxScreenHeight: 1000) == 500)

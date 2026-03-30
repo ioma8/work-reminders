@@ -7,6 +7,7 @@ func filtersUpcomingEventsInCurrentWeek() {
     let calendar = Calendar(identifier: .gregorian)
     let now = date(year: 2026, month: 3, day: 30, hour: 10, minute: 0)
     let events = [
+        Event(id: "current", title: "Current", startDate: date(year: 2026, month: 3, day: 30, hour: 9, minute: 45), endDate: date(year: 2026, month: 3, day: 30, hour: 10, minute: 15)),
         Event(id: "past", title: "Past", startDate: date(year: 2026, month: 3, day: 30, hour: 9, minute: 0), endDate: date(year: 2026, month: 3, day: 30, hour: 9, minute: 30)),
         Event(id: "soon", title: "Soon", startDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 0), endDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 30)),
         Event(id: "later", title: "Later", startDate: date(year: 2026, month: 4, day: 2, hour: 14, minute: 0), endDate: date(year: 2026, month: 4, day: 2, hour: 14, minute: 30)),
@@ -15,7 +16,7 @@ func filtersUpcomingEventsInCurrentWeek() {
 
     let filtered = EventSchedule.upcomingEventsThisWeek(from: events, now: now, calendar: calendar)
 
-    #expect(filtered.map(\.id) == ["soon", "later"])
+    #expect(filtered.map(\.id) == ["current", "soon", "later"])
 }
 
 @Test
@@ -41,6 +42,35 @@ func buildsConfiguredReminderOffsetsForFutureEvent() {
     #expect(reminders == [
         date(year: 2026, month: 3, day: 30, hour: 10, minute: 30),
         date(year: 2026, month: 3, day: 30, hour: 10, minute: 45),
+        date(year: 2026, month: 3, day: 30, hour: 10, minute: 59)
+    ])
+}
+
+@Test
+func buildsReminderEntriesWithStableIntervals() {
+    let event = Event(id: "soon", title: "Soon", startDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 0), endDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 30))
+    let now = date(year: 2026, month: 3, day: 30, hour: 10, minute: 20)
+
+    let reminders = EventSchedule.reminderEntries(for: event, now: now, minutesBefore: [1, 15, 30])
+
+    #expect(reminders.map(\.minutesBefore) == [30, 15, 1])
+    #expect(reminders.map(\.fireDate) == [
+        date(year: 2026, month: 3, day: 30, hour: 10, minute: 30),
+        date(year: 2026, month: 3, day: 30, hour: 10, minute: 45),
+        date(year: 2026, month: 3, day: 30, hour: 10, minute: 59)
+    ])
+    #expect(reminders.map { Int($0.timeIntervalSinceNow) } == [600, 1500, 2340])
+}
+
+@Test
+func skipsReminderEntriesAtOrAfterStartWindowHasPassed() {
+    let event = Event(id: "soon", title: "Soon", startDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 0), endDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 30))
+    let now = date(year: 2026, month: 3, day: 30, hour: 10, minute: 56)
+
+    let reminders = EventSchedule.reminderEntries(for: event, now: now, minutesBefore: [5, 1])
+
+    #expect(reminders.map(\.minutesBefore) == [1])
+    #expect(reminders.map(\.fireDate) == [
         date(year: 2026, month: 3, day: 30, hour: 10, minute: 59)
     ])
 }
