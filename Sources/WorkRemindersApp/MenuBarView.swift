@@ -14,11 +14,15 @@ struct MenuBarView: View {
                     .font(.headline)
                 Spacer()
                 Button {
+                    for window in NSApp.windows where window.isVisible {
+                        window.orderOut(nil)
+                    }
                     controller.openSettingsWindow()
                 } label: {
                     Image(systemName: "gearshape")
                 }
                 .buttonStyle(.plain)
+                .focusable(false)
                 .foregroundStyle(.secondary)
                 if controller.isRefreshing {
                     ProgressView()
