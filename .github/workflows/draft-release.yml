@@ -1,0 +1,59 @@
+name: Draft macOS Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to create, for example v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-draft-release:
+    name: Build macOS arm64 app and create draft release
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify arm64 runner
+        run: |
+          arch="$(uname -m)"
+          echo "Runner architecture: $arch"
+          test "$arch" = "arm64"
+
+      - name: Show tool versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build release app bundle
+        run: ./scripts/build_app.sh release
+
+      - name: Ad-hoc sign app bundle
+        run: codesign --force --deep --sign - dist/WorkReminders.app
+
+      - name: Package release assets
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          zip_name="WorkReminders-${VERSION}-macos-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent dist/WorkReminders.app "$zip_name"
+          shasum -a 256 "$zip_name" > "${zip_name}.sha256"
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          zip_name="WorkReminders-${VERSION}-macos-arm64.zip"
+          gh release create "$VERSION" \
+            "$zip_name" \
+            "${zip_name}.sha256" \
+            --draft \
+            --title "WorkReminders ${VERSION}" \
+            --notes "Automated draft release for macOS arm64."
