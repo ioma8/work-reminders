@@ -13,7 +13,7 @@ Small macOS menu bar app that:
 ./scripts/run_app.sh
 ```
 
-That builds `dist/WorkReminders.app` and opens it.
+That builds the app, installs it to `/Applications/WorkReminders.app`, ad-hoc signs it, and opens the installed copy.
 
 ## Build Only
 
@@ -24,4 +24,5 @@ That builds `dist/WorkReminders.app` and opens it.
 ## Notes
 
 - On first launch, macOS will ask for notification permission.
-- To keep it always running after login, add `dist/WorkReminders.app` to macOS Login Items.
+- Notifications are more reliable when running the installed `/Applications/WorkReminders.app` copy.
+- To keep it always running after login, add `/Applications/WorkReminders.app` to macOS Login Items.
