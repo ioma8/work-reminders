@@ -20,6 +20,7 @@ final class AppController: ObservableObject {
     private var refreshLoopTask: Task<Void, Never>?
     private var hasStarted = false
     private var allEvents: [Event] = []
+    private let refreshInterval: TimeInterval = 20 * 60
 
     init(calendar: Calendar = .current) {
         self.calendar = calendar
@@ -54,7 +55,7 @@ final class AppController: ObservableObject {
 
         refreshLoopTask = Task {
             while !Task.isCancelled {
-                let seconds = Self.secondsUntilNextHour(from: Date())
+                let seconds = refreshInterval
                 updateNextRefreshDate()
                 try? await Task.sleep(for: .seconds(seconds))
                 await refresh()
@@ -176,7 +177,7 @@ final class AppController: ObservableObject {
     }
 
     private func updateNextRefreshDate() {
-        nextRefreshDate = Date().addingTimeInterval(Self.secondsUntilNextHour(from: Date(), calendar: calendar))
+        nextRefreshDate = Date().addingTimeInterval(refreshInterval)
     }
 
     private func validatedFeedURL() throws -> URL {
@@ -202,11 +203,6 @@ final class AppController: ObservableObject {
         return appDirectory.appendingPathComponent("events.json")
     }
 
-    private static func secondsUntilNextHour(from date: Date, calendar: Calendar = .current) -> TimeInterval {
-        let nextHour = calendar.date(bySetting: .minute, value: 0, of: date)
-            .flatMap { calendar.date(byAdding: .hour, value: 1, to: $0) }
-        return max(1, (nextHour ?? date.addingTimeInterval(3600)).timeIntervalSince(date))
-    }
 }
 
 enum SettingsValidationError: LocalizedError {
