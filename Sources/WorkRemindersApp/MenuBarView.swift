@@ -182,7 +182,9 @@ private struct EventRowView: View {
 
         if let linkURL = event.linkURL {
             Button {
-                NSApp.keyWindow?.performClose(nil)
+                for window in NSApp.windows where window.isVisible {
+                    window.orderOut(nil)
+                }
                 NSWorkspace.shared.open(linkURL)
             } label: {
                 row
