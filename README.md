@@ -1,25 +1,58 @@
 # Work Reminders
 
-Small macOS menu bar app that:
+Small native macOS menu bar app for watching an iCal calendar feed and reminding you about upcoming events.
 
-- fetches the Raynet iCal feed every hour
-- shows all upcoming events for the current week in the menu bar popup
-- sends an hourly notification summary of upcoming events
-- sends separate reminders 5 minutes and 1 minute before each event
+It:
+- fetches the configured iCal feed every hour
+- shows upcoming events for the current week in the menu bar popup
+- can show hourly summary notifications
+- can show configurable reminders before each event
+- stores settings per user and applies them immediately after saving
 
-## Run
+## Setup
+
+On first launch:
+- the app opens its Settings window if no iCal URL is configured yet
+- enter the iCal feed URL
+- choose whether hourly summaries and pre-event reminders should be enabled
+- choose how many minutes before events reminders should fire
+- save, and the app starts using the new settings immediately
+
+You can reopen Settings from the gear icon in the menu bar popup.
+
+## Settings Storage
+
+User settings are stored per user in standard macOS `UserDefaults`.
+
+That includes:
+- iCal feed URL
+- whether hourly summary reminders are enabled
+- whether pre-event reminders are enabled
+- the list of reminder offsets in minutes
+
+Cached event data is stored in the user Application Support directory:
+- `~/Library/Application Support/WorkReminders/events.json`
+
+## Build
+
+```bash
+./scripts/build_app.sh
+```
+
+This builds the app bundle into:
+- `dist/WorkReminders.app`
+
+## Install And Run
 
 ```bash
 ./scripts/run_app.sh
 ```
 
-That builds the app, installs it to `/Applications/WorkReminders.app`, ad-hoc signs it, and opens the installed copy.
-
-## Build Only
-
-```bash
-./scripts/build_app.sh
-```
+This script:
+- builds the app
+- installs it to `/Applications/WorkReminders.app`
+- ad-hoc signs the installed app
+- opens the installed app
 
 ## Notes
 

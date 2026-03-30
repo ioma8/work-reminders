@@ -42,7 +42,11 @@ final class AppController: ObservableObject {
 
         Task {
             await updateNotificationPermissionState()
-            await refresh()
+            if settings.feedURLString.isEmpty {
+                openSettingsWindow()
+            } else {
+                await refresh()
+            }
         }
 
         refreshLoopTask = Task {
@@ -56,6 +60,11 @@ final class AppController: ObservableObject {
 
     func refresh() async {
         guard !isRefreshing else { return }
+        guard !settings.feedURLString.isEmpty else {
+            lastErrorMessage = nil
+            openSettingsWindow()
+            return
+        }
         isRefreshing = true
         defer { isRefreshing = false }
 

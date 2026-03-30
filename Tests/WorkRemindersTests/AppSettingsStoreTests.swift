@@ -20,3 +20,14 @@ func savesAndLoadsAppSettings() throws {
 
     #expect(try store.load() == settings.normalized())
 }
+
+@Test
+func defaultSettingsDoNotContainFeedURL() throws {
+    let suiteName = "WorkRemindersTests.\(UUID().uuidString)"
+    let userDefaults = UserDefaults(suiteName: suiteName)!
+    defer { userDefaults.removePersistentDomain(forName: suiteName) }
+
+    let store = AppSettingsStore(userDefaults: userDefaults)
+
+    #expect(try store.load().feedURLString.isEmpty)
+}

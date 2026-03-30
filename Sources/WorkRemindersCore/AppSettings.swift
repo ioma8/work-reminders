@@ -29,7 +29,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
 
     public static let `default` = AppSettings(
-        feedURLString: "https://app.raynet.cz/holly/feed/ical/b1e5bdfaa49a",
+        feedURLString: "",
         hourlySummaryEnabled: true,
         eventRemindersEnabled: true,
         reminderMinutesBefore: [5, 1]
