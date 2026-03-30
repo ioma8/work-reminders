@@ -47,7 +47,15 @@ public struct ICSParser {
             return nil
         }
 
-        return Event(id: id, title: title, startDate: startDate, endDate: endDate)
+        let descriptionParts = fields["DESCRIPTION"].map(Self.extractTrailingURL)
+        return Event(
+            id: id,
+            title: title,
+            startDate: startDate,
+            endDate: endDate,
+            descriptionText: descriptionParts?.text,
+            linkURL: descriptionParts?.linkURL
+        )
     }
 
     private func unfoldedLines(from raw: String) -> [String] {
@@ -80,4 +88,24 @@ public struct ICSParser {
         formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         return formatter
     }()
+
+    private static func extractTrailingURL(from text: String) -> (text: String?, linkURL: URL?) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard
+            let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue),
+            let lastMatch = detector.matches(
+                in: trimmed,
+                options: [],
+                range: NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
+            ).last,
+            let url = lastMatch.url,
+            let matchRange = Range(lastMatch.range, in: trimmed),
+            matchRange.upperBound == trimmed.endIndex
+        else {
+            return (trimmed.isEmpty ? nil : trimmed, nil)
+        }
+
+        let remainingText = trimmed[..<matchRange.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        return (remainingText.isEmpty ? nil : String(remainingText), url)
+    }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import WorkRemindersCore
 
 struct MenuBarView: View {
@@ -25,7 +26,7 @@ struct MenuBarView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(controller.upcomingWeekEvents, id: \.id) { event in
-                            eventRow(event)
+                            EventRowView(event: event, dateColumnWidth: dateColumnWidth)
                         }
                     }
                 }
@@ -78,15 +79,56 @@ struct MenuBarView: View {
         .frame(width: 460)
     }
 
-    @ViewBuilder
-    private func eventRow(_ event: Event) -> some View {
+    private var listHeight: CGFloat {
+        CGFloat(
+            EventPresentation.listHeight(
+                for: controller.upcomingWeekEvents.count,
+                rowHeight: rowHeight,
+                maxScreenHeight: Double(NSScreen.main?.visibleFrame.height ?? 900)
+            )
+        )
+    }
+}
+
+private struct EventRowView: View {
+    let event: Event
+    let dateColumnWidth: CGFloat
+    @State private var isHovering = false
+
+    var body: some View {
         let isToday = EventPresentation.isToday(event, now: Date(), calendar: .current)
         let panelFill = isToday ? Color.blue.opacity(0.12) : Color.black.opacity(0.055)
         let cardFill = isToday ? Color.blue.opacity(0.08) : Color.black.opacity(0.035)
         let cardStroke = isToday ? Color.blue.opacity(0.1) : Color.black.opacity(0.05)
         let timeColor = isToday ? Color.blue.opacity(0.9) : Color.primary.opacity(0.82)
 
-        HStack(alignment: .top, spacing: 14) {
+        content(
+            isToday: isToday,
+            panelFill: panelFill,
+            cardFill: cardFill,
+            cardStroke: cardStroke,
+            timeColor: timeColor
+        )
+        .onHover { hovering in
+            guard event.descriptionText != nil else { return }
+            isHovering = hovering
+        }
+        .background {
+            HoverPopover(isPresented: isHovering && event.descriptionText != nil, preferredEdge: .maxX) {
+                EventDescriptionPopover(text: event.descriptionText ?? "")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(
+        isToday: Bool,
+        panelFill: Color,
+        cardFill: Color,
+        cardStroke: Color,
+        timeColor: Color
+    ) -> some View {
+        let row = HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(EventPresentation.compactDateLabel(for: event))
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -137,15 +179,36 @@ struct MenuBarView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(cardStroke, lineWidth: 1)
         )
-    }
 
-    private var listHeight: CGFloat {
-        CGFloat(
-            EventPresentation.listHeight(
-                for: controller.upcomingWeekEvents.count,
-                rowHeight: rowHeight,
-                maxScreenHeight: Double(NSScreen.main?.visibleFrame.height ?? 900)
-            )
-        )
+        if let linkURL = event.linkURL {
+            Button {
+                NSApp.keyWindow?.performClose(nil)
+                NSWorkspace.shared.open(linkURL)
+            } label: {
+                row
+            }
+            .buttonStyle(.plain)
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else {
+            row
+        }
+    }
+}
+
+private struct EventDescriptionPopover: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Details")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(.primary)
+        }
+        .padding(12)
+        .frame(width: 280, alignment: .leading)
     }
 }
