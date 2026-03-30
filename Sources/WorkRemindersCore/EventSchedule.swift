@@ -41,6 +41,65 @@ public enum EventSchedule {
             .sorted { $0.fireDate < $1.fireDate }
     }
 
+    public static func eventNotifications(for events: [Event], settings: AppSettings, now: Date, calendar: Calendar) -> [EventNotification] {
+        events
+            .flatMap { event -> [EventNotification] in
+                guard !event.isAllDay else { return [] }
+
+                var notifications: [EventNotification] = []
+
+                if settings.eventRemindersEnabled {
+                    notifications += reminderEntries(for: event, now: now, minutesBefore: settings.reminderMinutesBefore)
+                        .map {
+                            EventNotification(
+                                identifier: "\(event.id).pre-\($0.minutesBefore)",
+                                fireDate: $0.fireDate,
+                                kind: .preEvent(minutesBefore: $0.minutesBefore),
+                                event: event
+                            )
+                        }
+                }
+
+                if settings.eventStartedReminderEnabled, event.startDate > now {
+                    notifications.append(
+                        EventNotification(
+                            identifier: "\(event.id).start",
+                            fireDate: event.startDate,
+                            kind: .eventStarted,
+                            event: event
+                        )
+                    )
+                }
+
+                return notifications.filter { shouldDeliverNotification(at: $0.fireDate, settings: settings, calendar: calendar) }
+            }
+            .sorted { $0.fireDate < $1.fireDate }
+    }
+
+    public static func shouldDeliverNotification(at fireDate: Date, settings: AppSettings, calendar: Calendar) -> Bool {
+        if settings.workdaysOnly {
+            let weekday = calendar.component(.weekday, from: fireDate)
+            guard (2 ... 6).contains(weekday) else {
+                return false
+            }
+        }
+
+        guard settings.quietHoursEnabled else {
+            return true
+        }
+
+        let minutes = calendar.component(.hour, from: fireDate) * 60 + calendar.component(.minute, from: fireDate)
+        if settings.quietHoursStartMinutes == settings.quietHoursEndMinutes {
+            return false
+        }
+
+        if settings.quietHoursStartMinutes < settings.quietHoursEndMinutes {
+            return !(minutes >= settings.quietHoursStartMinutes && minutes < settings.quietHoursEndMinutes)
+        }
+
+        return !(minutes >= settings.quietHoursStartMinutes || minutes < settings.quietHoursEndMinutes)
+    }
+
     public static func hourlySummaries(from events: [Event], now: Date, calendar: Calendar) -> [HourlySummary] {
         let weeklyEvents = upcomingEventsThisWeek(from: events, now: now, calendar: calendar)
         guard
@@ -72,6 +131,25 @@ public enum EventSchedule {
         let currentHour = calendar.dateInterval(of: .hour, for: date)?.start
         return currentHour.flatMap { calendar.date(byAdding: .hour, value: 1, to: $0) }
     }
+}
+
+public struct EventNotification: Equatable, Sendable {
+    public let identifier: String
+    public let fireDate: Date
+    public let kind: EventNotificationKind
+    public let event: Event
+
+    public init(identifier: String, fireDate: Date, kind: EventNotificationKind, event: Event) {
+        self.identifier = identifier
+        self.fireDate = fireDate
+        self.kind = kind
+        self.event = event
+    }
+}
+
+public enum EventNotificationKind: Equatable, Sendable {
+    case preEvent(minutesBefore: Int)
+    case eventStarted
 }
 
 public struct ReminderEntry: Equatable, Sendable {

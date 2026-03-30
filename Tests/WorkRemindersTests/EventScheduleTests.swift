@@ -97,6 +97,63 @@ func createsHourlySummaryBucketsForUpcomingWeek() {
     #expect(summaries[3].events.map(\.id) == ["second"])
 }
 
+@Test
+func buildsEventNotificationsRespectingQuietHoursAndWorkdays() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+    let settings = AppSettings(
+        feedURLString: "https://example.com/test.ics",
+        hourlySummaryEnabled: true,
+        eventRemindersEnabled: true,
+        reminderMinutesBefore: [5, 1],
+        eventStartedReminderEnabled: true,
+        quietHoursEnabled: true,
+        quietHoursStartMinutes: 18 * 60,
+        quietHoursEndMinutes: 8 * 60,
+        workdaysOnly: true,
+        launchAtLogin: false
+    )
+    let now = date(year: 2026, month: 3, day: 30, hour: 9, minute: 0)
+    let events = [
+        Event(id: "work", title: "Work", startDate: date(year: 2026, month: 3, day: 30, hour: 10, minute: 0), endDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 0), location: "Room A"),
+        Event(id: "quiet", title: "Quiet", startDate: date(year: 2026, month: 3, day: 30, hour: 7, minute: 0), endDate: date(year: 2026, month: 3, day: 30, hour: 8, minute: 0)),
+        Event(id: "weekend", title: "Weekend", startDate: date(year: 2026, month: 4, day: 4, hour: 10, minute: 0), endDate: date(year: 2026, month: 4, day: 4, hour: 11, minute: 0)),
+        Event(id: "all-day", title: "All day", startDate: date(year: 2026, month: 3, day: 31, hour: 0, minute: 0), endDate: date(year: 2026, month: 4, day: 1, hour: 0, minute: 0), isAllDay: true)
+    ]
+
+    let notifications = EventSchedule.eventNotifications(for: events, settings: settings, now: now, calendar: calendar)
+
+    #expect(notifications.map(\.identifier) == [
+        "work.pre-5",
+        "work.pre-1",
+        "work.start"
+    ])
+}
+
+@Test
+func quietHoursWorkAcrossMidnight() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let settings = AppSettings(
+        feedURLString: "",
+        hourlySummaryEnabled: true,
+        eventRemindersEnabled: true,
+        reminderMinutesBefore: [5],
+        eventStartedReminderEnabled: true,
+        quietHoursEnabled: true,
+        quietHoursStartMinutes: 22 * 60,
+        quietHoursEndMinutes: 7 * 60,
+        workdaysOnly: false,
+        launchAtLogin: false
+    )
+
+    #expect(EventSchedule.shouldDeliverNotification(at: date(year: 2026, month: 3, day: 30, hour: 21, minute: 59), settings: settings, calendar: calendar))
+    #expect(!EventSchedule.shouldDeliverNotification(at: date(year: 2026, month: 3, day: 30, hour: 22, minute: 1), settings: settings, calendar: calendar))
+    #expect(!EventSchedule.shouldDeliverNotification(at: date(year: 2026, month: 3, day: 31, hour: 6, minute: 59), settings: settings, calendar: calendar))
+    #expect(EventSchedule.shouldDeliverNotification(at: date(year: 2026, month: 3, day: 31, hour: 7, minute: 1), settings: settings, calendar: calendar))
+}
+
 private func date(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
     Calendar(identifier: .gregorian).date(
         from: DateComponents(

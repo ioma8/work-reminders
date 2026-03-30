@@ -5,17 +5,35 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public let hourlySummaryEnabled: Bool
     public let eventRemindersEnabled: Bool
     public let reminderMinutesBefore: [Int]
+    public let eventStartedReminderEnabled: Bool
+    public let quietHoursEnabled: Bool
+    public let quietHoursStartMinutes: Int
+    public let quietHoursEndMinutes: Int
+    public let workdaysOnly: Bool
+    public let launchAtLogin: Bool
 
     public init(
         feedURLString: String,
         hourlySummaryEnabled: Bool,
         eventRemindersEnabled: Bool,
-        reminderMinutesBefore: [Int]
+        reminderMinutesBefore: [Int],
+        eventStartedReminderEnabled: Bool,
+        quietHoursEnabled: Bool,
+        quietHoursStartMinutes: Int,
+        quietHoursEndMinutes: Int,
+        workdaysOnly: Bool,
+        launchAtLogin: Bool
     ) {
         self.feedURLString = feedURLString
         self.hourlySummaryEnabled = hourlySummaryEnabled
         self.eventRemindersEnabled = eventRemindersEnabled
         self.reminderMinutesBefore = reminderMinutesBefore
+        self.eventStartedReminderEnabled = eventStartedReminderEnabled
+        self.quietHoursEnabled = quietHoursEnabled
+        self.quietHoursStartMinutes = quietHoursStartMinutes
+        self.quietHoursEndMinutes = quietHoursEndMinutes
+        self.workdaysOnly = workdaysOnly
+        self.launchAtLogin = launchAtLogin
     }
 
     public func normalized() -> AppSettings {
@@ -24,7 +42,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
             feedURLString: feedURLString.trimmingCharacters(in: .whitespacesAndNewlines),
             hourlySummaryEnabled: hourlySummaryEnabled,
             eventRemindersEnabled: eventRemindersEnabled,
-            reminderMinutesBefore: normalizedMinutes
+            reminderMinutesBefore: normalizedMinutes,
+            eventStartedReminderEnabled: eventStartedReminderEnabled,
+            quietHoursEnabled: quietHoursEnabled,
+            quietHoursStartMinutes: quietHoursStartMinutes.clamped(to: 0 ... 1_439),
+            quietHoursEndMinutes: quietHoursEndMinutes.clamped(to: 0 ... 1_439),
+            workdaysOnly: workdaysOnly,
+            launchAtLogin: launchAtLogin
         )
     }
 
@@ -32,7 +56,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         feedURLString: "",
         hourlySummaryEnabled: true,
         eventRemindersEnabled: true,
-        reminderMinutesBefore: [5, 1]
+        reminderMinutesBefore: [5, 1],
+        eventStartedReminderEnabled: true,
+        quietHoursEnabled: false,
+        quietHoursStartMinutes: 22 * 60,
+        quietHoursEndMinutes: 7 * 60,
+        workdaysOnly: false,
+        launchAtLogin: false
     )
 }
 
@@ -56,5 +86,11 @@ public struct AppSettingsStore {
     public func save(_ settings: AppSettings) throws {
         let data = try JSONEncoder().encode(settings.normalized())
         userDefaults.set(data, forKey: key)
+    }
+}
+
+private extension Int {
+    func clamped(to range: ClosedRange<Int>) -> Int {
+        Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }

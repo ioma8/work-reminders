@@ -14,7 +14,19 @@ public enum EventPresentation {
     }
 
     public static func timeRangeLabel(for event: Event) -> String {
-        "\(timeFormatter.string(from: event.startDate))-\(timeFormatter.string(from: event.endDate))"
+        if event.isAllDay {
+            return "All day"
+        }
+        return "\(timeFormatter.string(from: event.startDate))-\(timeFormatter.string(from: event.endDate))"
+    }
+
+    public static func notificationTimeLabel(for date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.autoupdatingCurrent
+        formatter.timeZone = calendar.timeZone
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        return formatter.string(from: date)
     }
 
     public static func listHeight(for itemCount: Int, rowHeight: Double, maxScreenHeight: Double) -> Double {

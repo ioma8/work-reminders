@@ -39,23 +39,44 @@ struct NotificationScheduler {
 
         if settings.hourlySummaryEnabled {
             for summary in EventSchedule.hourlySummaries(from: events, now: now, calendar: calendar) {
-                await addSummary(summary)
+                guard EventSchedule.shouldDeliverNotification(at: summary.fireDate, settings: settings, calendar: calendar) else {
+                    continue
+                }
+                await addSummary(summary, calendar: calendar)
             }
         }
 
-        if settings.eventRemindersEnabled {
-            for event in events {
-                for reminder in EventSchedule.reminderEntries(for: event, now: now, minutesBefore: settings.reminderMinutesBefore) {
-                    await addReminder(for: event, reminder: reminder)
-                }
-            }
+        for notification in EventSchedule.eventNotifications(for: events, settings: settings, now: now, calendar: calendar) {
+            await addEventNotification(notification, now: now, calendar: calendar)
         }
     }
 
-    private func addSummary(_ summary: HourlySummary) async {
+    func pendingNotificationSummary(calendar: Calendar) async -> String? {
+        let requests = await pendingRequestPreviews().sorted { $0.0 < $1.0 }
+
+        guard let next = requests.first else { return nil }
+        return "\(next.1) at \(EventPresentation.notificationTimeLabel(for: next.0, calendar: calendar))"
+    }
+
+    func sendTestNotification() async {
+        let content = UNMutableNotificationContent()
+        content.title = "WorkReminders test"
+        content.body = "Notifications are configured correctly."
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: identifierPrefix + "test." + UUID().uuidString,
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        )
+
+        try? await center.add(request)
+    }
+
+    private func addSummary(_ summary: HourlySummary, calendar: Calendar) async {
         let content = UNMutableNotificationContent()
         content.title = "Upcoming events"
-        content.body = summaryBody(for: summary.events)
+        content.body = summaryBody(for: summary.events, calendar: calendar)
         content.sound = .default
 
         let request = UNNotificationRequest(
@@ -67,34 +88,67 @@ struct NotificationScheduler {
         try? await center.add(request)
     }
 
-    private func addReminder(for event: Event, reminder: ReminderEntry) async {
+    private func addEventNotification(_ notification: EventNotification, now: Date, calendar: Calendar) async {
         let content = UNMutableNotificationContent()
-        content.title = event.title
-        content.body = "Starts in \(reminder.minutesBefore) minute" + (reminder.minutesBefore == 1 ? "" : "s")
+        content.title = notification.event.title
+        content.body = body(for: notification, calendar: calendar)
         content.sound = .default
 
+        let timeInterval = max(1, notification.fireDate.timeIntervalSince(now))
         let request = UNNotificationRequest(
-            identifier: identifierPrefix + "reminder." + event.id + "." + String(Int(reminder.fireDate.timeIntervalSince1970)),
+            identifier: identifierPrefix + notification.identifier,
             content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: reminder.timeIntervalSinceNow, repeats: false)
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: timeInterval, repeats: false)
         )
 
         try? await center.add(request)
     }
 
-    private func summaryBody(for events: [Event]) -> String {
-        let formatter = DateFormatter()
-        formatter.timeStyle = .short
-        formatter.dateStyle = .none
-
-        let preview = events.prefix(5).map { "\(formatter.string(from: $0.startDate)) \($0.title)" }
+    private func summaryBody(for events: [Event], calendar: Calendar) -> String {
+        let preview = events.prefix(5).map { "\(EventPresentation.notificationTimeLabel(for: $0.startDate, calendar: calendar)) \($0.title)" }
         let overflow = events.count - preview.count
         let suffix = overflow > 0 ? ["+\(overflow) more"] : []
         return (preview + suffix).joined(separator: "\n")
     }
 
+    private func body(for notification: EventNotification, calendar: Calendar) -> String {
+        let startTime = EventPresentation.notificationTimeLabel(for: notification.event.startDate, calendar: calendar)
+        let locationSuffix = notification.event.location.map { " in \($0)" } ?? ""
+
+        switch notification.kind {
+        case let .preEvent(minutesBefore):
+            return "Starts in \(minutesBefore) minute" + (minutesBefore == 1 ? "" : "s") + " at \(startTime)\(locationSuffix)"
+        case .eventStarted:
+            return "Started at \(startTime)\(locationSuffix)"
+        }
+    }
+
     private func trigger(for date: Date) -> UNCalendarNotificationTrigger {
         let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         return UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+    }
+
+    private func pendingRequestPreviews() async -> [(Date, String)] {
+        await withCheckedContinuation { continuation in
+            center.getPendingNotificationRequests { requests in
+                let previews = requests.compactMap { request -> (Date, String)? in
+                    guard let fireDate = Self.triggerDate(for: request.trigger) else { return nil }
+                    return (fireDate, request.content.title)
+                }
+                continuation.resume(returning: previews)
+            }
+        }
+    }
+
+    nonisolated private static func triggerDate(for trigger: UNNotificationTrigger?) -> Date? {
+        if let calendarTrigger = trigger as? UNCalendarNotificationTrigger {
+            return Calendar.current.date(from: calendarTrigger.dateComponents)
+        }
+
+        if let intervalTrigger = trigger as? UNTimeIntervalNotificationTrigger {
+            return Date().addingTimeInterval(intervalTrigger.timeInterval)
+        }
+
+        return nil
     }
 }

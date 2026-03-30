@@ -5,6 +5,8 @@ public struct Event: Codable, Equatable, Sendable {
     public let title: String
     public let startDate: Date
     public let endDate: Date
+    public let location: String?
+    public let isAllDay: Bool
     public let descriptionText: String?
     public let linkURL: URL?
 
@@ -13,6 +15,8 @@ public struct Event: Codable, Equatable, Sendable {
         title: String,
         startDate: Date,
         endDate: Date,
+        location: String? = nil,
+        isAllDay: Bool = false,
         descriptionText: String? = nil,
         linkURL: URL? = nil
     ) {
@@ -20,6 +24,8 @@ public struct Event: Codable, Equatable, Sendable {
         self.title = title
         self.startDate = startDate
         self.endDate = endDate
+        self.location = location
+        self.isAllDay = isAllDay
         self.descriptionText = descriptionText
         self.linkURL = linkURL
     }

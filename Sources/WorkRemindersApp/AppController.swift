@@ -5,10 +5,12 @@ import WorkRemindersCore
 final class AppController: ObservableObject {
     @Published private(set) var upcomingWeekEvents: [Event] = []
     @Published private(set) var lastRefreshDate: Date?
+    @Published private(set) var nextRefreshDate: Date?
     @Published private(set) var lastErrorMessage: String?
     @Published private(set) var isRefreshing = false
     @Published private(set) var notificationsEnabled = false
     @Published private(set) var notificationGuidanceText: String?
+    @Published private(set) var nextPendingNotificationSummary: String?
     @Published private(set) var settings: AppSettings
 
     private let settingsStore = AppSettingsStore()
@@ -42,6 +44,7 @@ final class AppController: ObservableObject {
 
         Task {
             await updateNotificationPermissionState()
+            updateNextRefreshDate()
             if settings.feedURLString.isEmpty {
                 openSettingsWindow()
             } else {
@@ -52,6 +55,7 @@ final class AppController: ObservableObject {
         refreshLoopTask = Task {
             while !Task.isCancelled {
                 let seconds = Self.secondsUntilNextHour(from: Date())
+                updateNextRefreshDate()
                 try? await Task.sleep(for: .seconds(seconds))
                 await refresh()
             }
@@ -74,27 +78,60 @@ final class AppController: ObservableObject {
             try store.save(events)
             applyCurrentSnapshot(events)
             lastRefreshDate = Date()
+            updateNextRefreshDate()
             lastErrorMessage = nil
             await NotificationScheduler().replacePendingNotifications(for: events, settings: settings, now: Date(), calendar: calendar)
+            await refreshNotificationStatus()
         } catch {
             applyCurrentSnapshot(allEvents)
             lastErrorMessage = "Refresh failed: \(error.localizedDescription)"
             await NotificationScheduler().replacePendingNotifications(for: allEvents, settings: settings, now: Date(), calendar: calendar)
+            await refreshNotificationStatus()
         }
     }
 
     func saveSettings(_ newSettings: AppSettings) async throws {
         let normalized = newSettings.normalized()
-        _ = try Self.validatedFeedURL(from: normalized.feedURLString)
+        if !normalized.feedURLString.isEmpty {
+            _ = try Self.validatedFeedURL(from: normalized.feedURLString)
+        }
+
+        if normalized.launchAtLogin != settings.launchAtLogin {
+            try LaunchAtLoginManager().setEnabled(normalized.launchAtLogin)
+        }
+
         try settingsStore.save(normalized)
 
         let oldURL = settings.feedURLString
         settings = normalized
         await NotificationScheduler().replacePendingNotifications(for: allEvents, settings: settings, now: Date(), calendar: calendar)
+        await refreshNotificationStatus()
 
         if normalized.feedURLString != oldURL {
             await refresh()
         }
+    }
+
+    func sendTestNotification() async {
+        await NotificationScheduler().sendTestNotification()
+        await refreshNotificationStatus()
+    }
+
+    func validateFeed(urlString: String) async throws -> String {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = try Self.validatedFeedURL(from: trimmed)
+        let events = try await CalendarFetcher().fetchEvents(from: url)
+        return "Feed is valid. Loaded \(events.count) event" + (events.count == 1 ? "" : "s") + "."
+    }
+
+    func exportSettings(_ settings: AppSettings, to url: URL) throws {
+        let data = try JSONEncoder().encode(settings.normalized())
+        try data.write(to: url, options: .atomic)
+    }
+
+    func importSettings(from url: URL) throws -> AppSettings {
+        let data = try Data(contentsOf: url)
+        return try JSONDecoder().decode(AppSettings.self, from: data).normalized()
     }
 
     func openSettingsWindow() {
@@ -132,6 +169,14 @@ final class AppController: ObservableObject {
 
     private func applyCurrentSnapshot(_ events: [Event]) {
         upcomingWeekEvents = EventSchedule.upcomingEventsThisWeek(from: events, now: Date(), calendar: calendar)
+    }
+
+    private func refreshNotificationStatus() async {
+        nextPendingNotificationSummary = await NotificationScheduler().pendingNotificationSummary(calendar: calendar)
+    }
+
+    private func updateNextRefreshDate() {
+        nextRefreshDate = Date().addingTimeInterval(Self.secondsUntilNextHour(from: Date(), calendar: calendar))
     }
 
     private func validatedFeedURL() throws -> URL {

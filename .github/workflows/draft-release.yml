@@ -15,6 +15,9 @@ jobs:
   build-and-draft-release:
     name: Build macOS arm64 app and create draft release
     runs-on: macos-15
+    env:
+      CERTIFICATE_AVAILABLE: ${{ secrets.APPLE_BUILD_CERTIFICATE_BASE64 != '' && secrets.APPLE_BUILD_CERTIFICATE_PASSWORD != '' && secrets.APPLE_DEVELOPER_IDENTITY != '' }}
+      NOTARIZATION_AVAILABLE: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
 
     steps:
       - name: Checkout
@@ -39,8 +42,42 @@ jobs:
       - name: Build release app bundle
         run: ./scripts/build_app.sh release
 
-      - name: Ad-hoc sign app bundle
-        run: codesign --force --deep --sign - dist/WorkReminders.app
+      - name: Prepare signing keychain
+        if: env.CERTIFICATE_AVAILABLE == 'true'
+        env:
+          APPLE_BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_BUILD_CERTIFICATE_BASE64 }}
+          APPLE_BUILD_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_BUILD_CERTIFICATE_PASSWORD }}
+        run: |
+          security create-keychain -p runner build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p runner build.keychain
+          security set-keychain-settings -lut 21600 build.keychain
+          echo "$APPLE_BUILD_CERTIFICATE_BASE64" | base64 --decode > certificate.p12
+          security import certificate.p12 -k build.keychain -P "$APPLE_BUILD_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k runner build.keychain
+
+      - name: Sign app bundle
+        env:
+          APPLE_DEVELOPER_IDENTITY: ${{ secrets.APPLE_DEVELOPER_IDENTITY }}
+        run: |
+          signing_identity="${APPLE_DEVELOPER_IDENTITY:--}"
+          codesign --force --deep --options runtime --sign "$signing_identity" dist/WorkReminders.app
+          codesign --verify --deep --strict dist/WorkReminders.app
+
+      - name: Notarize app bundle
+        if: env.CERTIFICATE_AVAILABLE == 'true' && env.NOTARIZATION_AVAILABLE == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/WorkReminders.app notarization.zip
+          xcrun notarytool submit notarization.zip \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_APP_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait
+          xcrun stapler staple dist/WorkReminders.app
 
       - name: Package release assets
         env:
@@ -62,3 +99,9 @@ jobs:
             --draft \
             --title "WorkReminders ${VERSION}" \
             --notes "Automated draft release for macOS arm64."
+
+      - name: Clean up signing artifacts
+        if: always()
+        run: |
+          security delete-keychain build.keychain || true
+          rm -f certificate.p12 notarization.zip
