@@ -8,7 +8,12 @@ public enum EventSchedule {
     }
 
     public static func reminderDates(for event: Event, now: Date) -> [Date] {
-        [-5, -1]
+        reminderDates(for: event, now: now, minutesBefore: [5, 1])
+    }
+
+    public static func reminderDates(for event: Event, now: Date, minutesBefore: [Int]) -> [Date] {
+        minutesBefore
+            .map { $0 * -1 }
             .compactMap { Calendar(identifier: .gregorian).date(byAdding: .minute, value: $0, to: event.startDate) }
             .filter { $0 > now }
             .sorted()

@@ -9,10 +9,12 @@ final class AppController: ObservableObject {
     @Published private(set) var isRefreshing = false
     @Published private(set) var notificationsEnabled = false
     @Published private(set) var notificationGuidanceText: String?
+    @Published private(set) var settings: AppSettings
 
-    private let feedURL = URL(string: "https://app.raynet.cz/holly/feed/ical/b1e5bdfaa49a")!
+    private let settingsStore = AppSettingsStore()
     private let store: EventStore
     private let calendar: Calendar
+    private lazy var settingsWindowController = SettingsWindowController(appController: self)
     private var refreshLoopTask: Task<Void, Never>?
     private var hasStarted = false
     private var allEvents: [Event] = []
@@ -20,6 +22,7 @@ final class AppController: ObservableObject {
     init(calendar: Calendar = .current) {
         self.calendar = calendar
         self.store = EventStore(fileURL: Self.defaultStoreURL())
+        self.settings = (try? settingsStore.load()) ?? .default
 
         do {
             allEvents = try store.load()
@@ -57,18 +60,36 @@ final class AppController: ObservableObject {
         defer { isRefreshing = false }
 
         do {
-            let events = try await CalendarFetcher().fetchEvents(from: feedURL)
+            let events = try await CalendarFetcher().fetchEvents(from: try validatedFeedURL())
             allEvents = events
             try store.save(events)
             applyCurrentSnapshot(events)
             lastRefreshDate = Date()
             lastErrorMessage = nil
-            await NotificationScheduler().replacePendingNotifications(for: events, now: Date(), calendar: calendar)
+            await NotificationScheduler().replacePendingNotifications(for: events, settings: settings, now: Date(), calendar: calendar)
         } catch {
             applyCurrentSnapshot(allEvents)
             lastErrorMessage = "Refresh failed: \(error.localizedDescription)"
-            await NotificationScheduler().replacePendingNotifications(for: allEvents, now: Date(), calendar: calendar)
+            await NotificationScheduler().replacePendingNotifications(for: allEvents, settings: settings, now: Date(), calendar: calendar)
         }
+    }
+
+    func saveSettings(_ newSettings: AppSettings) async throws {
+        let normalized = newSettings.normalized()
+        _ = try Self.validatedFeedURL(from: normalized.feedURLString)
+        try settingsStore.save(normalized)
+
+        let oldURL = settings.feedURLString
+        settings = normalized
+        await NotificationScheduler().replacePendingNotifications(for: allEvents, settings: settings, now: Date(), calendar: calendar)
+
+        if normalized.feedURLString != oldURL {
+            await refresh()
+        }
+    }
+
+    func openSettingsWindow() {
+        settingsWindowController.show()
     }
 
     func openNotificationSettings() {
@@ -104,6 +125,22 @@ final class AppController: ObservableObject {
         upcomingWeekEvents = EventSchedule.upcomingEventsThisWeek(from: events, now: Date(), calendar: calendar)
     }
 
+    private func validatedFeedURL() throws -> URL {
+        try Self.validatedFeedURL(from: settings.feedURLString)
+    }
+
+    private static func validatedFeedURL(from string: String) throws -> URL {
+        guard
+            let url = URL(string: string),
+            let scheme = url.scheme?.lowercased(),
+            ["http", "https"].contains(scheme)
+        else {
+            throw SettingsValidationError.invalidFeedURL
+        }
+
+        return url
+    }
+
     private static func defaultStoreURL() -> URL {
         let baseDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let appDirectory = baseDirectory.appendingPathComponent("WorkReminders", isDirectory: true)
@@ -115,5 +152,16 @@ final class AppController: ObservableObject {
         let nextHour = calendar.date(bySetting: .minute, value: 0, of: date)
             .flatMap { calendar.date(byAdding: .hour, value: 1, to: $0) }
         return max(1, (nextHour ?? date.addingTimeInterval(3600)).timeIntervalSince(date))
+    }
+}
+
+enum SettingsValidationError: LocalizedError {
+    case invalidFeedURL
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidFeedURL:
+            return "Enter a valid http or https iCal URL."
+        }
     }
 }

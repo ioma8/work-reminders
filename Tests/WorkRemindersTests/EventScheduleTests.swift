@@ -32,6 +32,20 @@ func buildsReminderOffsetsForFutureEvent() {
 }
 
 @Test
+func buildsConfiguredReminderOffsetsForFutureEvent() {
+    let event = Event(id: "soon", title: "Soon", startDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 0), endDate: date(year: 2026, month: 3, day: 30, hour: 11, minute: 30))
+    let now = date(year: 2026, month: 3, day: 30, hour: 10, minute: 20)
+
+    let reminders = EventSchedule.reminderDates(for: event, now: now, minutesBefore: [1, 15, 30])
+
+    #expect(reminders == [
+        date(year: 2026, month: 3, day: 30, hour: 10, minute: 30),
+        date(year: 2026, month: 3, day: 30, hour: 10, minute: 45),
+        date(year: 2026, month: 3, day: 30, hour: 10, minute: 59)
+    ])
+}
+
+@Test
 func createsHourlySummaryBucketsForUpcomingWeek() {
     let calendar = Calendar(identifier: .gregorian)
     let now = date(year: 2026, month: 3, day: 30, hour: 10, minute: 15)

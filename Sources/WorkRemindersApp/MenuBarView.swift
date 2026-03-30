@@ -13,6 +13,13 @@ struct MenuBarView: View {
                 Text("Upcoming This Week")
                     .font(.headline)
                 Spacer()
+                Button {
+                    controller.openSettingsWindow()
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
                 if controller.isRefreshing {
                     ProgressView()
                         .controlSize(.small)

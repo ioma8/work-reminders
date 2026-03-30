@@ -34,16 +34,20 @@ struct NotificationScheduler {
         }
     }
 
-    func replacePendingNotifications(for events: [Event], now: Date, calendar: Calendar) async {
+    func replacePendingNotifications(for events: [Event], settings: AppSettings, now: Date, calendar: Calendar) async {
         center.removeAllPendingNotificationRequests()
 
-        for summary in EventSchedule.hourlySummaries(from: events, now: now, calendar: calendar) {
-            await addSummary(summary)
+        if settings.hourlySummaryEnabled {
+            for summary in EventSchedule.hourlySummaries(from: events, now: now, calendar: calendar) {
+                await addSummary(summary)
+            }
         }
 
-        for event in events {
-            for reminderDate in EventSchedule.reminderDates(for: event, now: now) {
-                await addReminder(for: event, fireDate: reminderDate)
+        if settings.eventRemindersEnabled {
+            for event in events {
+                for reminderDate in EventSchedule.reminderDates(for: event, now: now, minutesBefore: settings.reminderMinutesBefore) {
+                    await addReminder(for: event, fireDate: reminderDate)
+                }
             }
         }
     }
