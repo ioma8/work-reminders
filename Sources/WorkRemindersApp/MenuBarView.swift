@@ -3,7 +3,8 @@ import WorkRemindersCore
 
 struct MenuBarView: View {
     @ObservedObject var controller: AppController
-    private let rowHeight: CGFloat = 72
+    private let rowHeight: CGFloat = 82
+    private let dateColumnWidth: CGFloat = 96
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -24,32 +25,7 @@ struct MenuBarView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(controller.upcomingWeekEvents, id: \.id) { event in
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(alignment: .top, spacing: 8) {
-                                    Text(event.title)
-                                        .font(.body)
-                                        .fontWeight(EventPresentation.isToday(event, now: Date(), calendar: .current) ? .semibold : .regular)
-                                    Spacer(minLength: 0)
-                                    if EventPresentation.isToday(event, now: Date(), calendar: .current) {
-                                        Text("Today")
-                                            .font(.caption2)
-                                            .fontWeight(.semibold)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(.blue.opacity(0.15), in: Capsule())
-                                            .foregroundStyle(.blue)
-                                    }
-                                }
-                                Text("\(event.startDate.formatted(date: .abbreviated, time: .shortened)) - \(event.endDate.formatted(date: .omitted, time: .shortened))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(EventPresentation.isToday(event, now: Date(), calendar: .current) ? Color.blue.opacity(0.08) : Color.clear)
-                            )
+                            eventRow(event)
                         }
                     }
                 }
@@ -99,7 +75,68 @@ struct MenuBarView: View {
             }
         }
         .padding(14)
-        .frame(width: 380)
+        .frame(width: 460)
+    }
+
+    @ViewBuilder
+    private func eventRow(_ event: Event) -> some View {
+        let isToday = EventPresentation.isToday(event, now: Date(), calendar: .current)
+        let panelFill = isToday ? Color.blue.opacity(0.12) : Color.black.opacity(0.055)
+        let cardFill = isToday ? Color.blue.opacity(0.08) : Color.black.opacity(0.035)
+        let cardStroke = isToday ? Color.blue.opacity(0.1) : Color.black.opacity(0.05)
+        let timeColor = isToday ? Color.blue.opacity(0.9) : Color.primary.opacity(0.82)
+
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(EventPresentation.compactDateLabel(for: event))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(isToday ? Color.blue : Color.primary)
+                Text(EventPresentation.timeRangeLabel(for: event))
+                    .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
+                    .foregroundStyle(timeColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+                    .allowsTightening(true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(width: dateColumnWidth, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(panelFill)
+            )
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(event.title)
+                        .font(.system(size: 15, weight: isToday ? .semibold : .medium))
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if isToday {
+                        Text("Today")
+                            .font(.caption2)
+                            .fontWeight(.semibold)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.blue.opacity(0.16), in: Capsule())
+                            .foregroundStyle(.blue)
+                    }
+                }
+            }
+            .padding(.top, 2)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(cardFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(cardStroke, lineWidth: 1)
+        )
     }
 
     private var listHeight: CGFloat {

@@ -5,9 +5,33 @@ public enum EventPresentation {
         calendar.isDate(event.startDate, inSameDayAs: now)
     }
 
+    public static func compactDateLabel(for event: Event) -> String {
+        compactDateFormatter.string(from: event.startDate)
+    }
+
+    public static func timeRangeLabel(for event: Event) -> String {
+        "\(timeFormatter.string(from: event.startDate))-\(timeFormatter.string(from: event.endDate))"
+    }
+
     public static func listHeight(for itemCount: Int, rowHeight: Double, maxScreenHeight: Double) -> Double {
         let contentHeight = Double(max(0, itemCount)) * rowHeight
         let maxHeight = maxScreenHeight * 0.5
         return min(contentHeight, maxHeight)
     }
+
+    private static let compactDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale.autoupdatingCurrent
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.setLocalizedDateFormatFromTemplate("dM")
+        return formatter
+    }()
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = "H:mm"
+        return formatter
+    }()
 }
